@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>场景化英语词汇学习工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background: #f5f7fa; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.1); padding: 24px; }
+        .top-bar { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+        select, button { padding: 10px 16px; border: 1px solid #dcdfe6; border-radius: 4px; font-size: 14px; outline: none; }
+        select:disabled { background: #f5f7fa; color: #c0c4cc; cursor: not-allowed; }
+        button { background: #409eff; color: white; border: none; cursor: pointer; transition: 0.2s; }
+        button:hover { background: #66b1ff; }
+        button:disabled { background: #a0cfff; cursor: not-allowed; }
+        .btn-secondary { background: #909399; }
+        .btn-secondary:hover { background: #a6a9ad; }
+        .btn-success { background: #67c23a; }
+        .btn-success:hover { background: #85ce61; }
+        .word-list { display: grid; gap: 16px; margin-bottom: 24px; }
+        .word-card { background: #fafafa; border: 1px solid #ebeef5; border-radius: 6px; padding: 16px; }
+        .word-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+        .word-text { font-size: 22px; font-weight: 600; color: #303133; }
+        .word-pos { color: #909399; font-size: 14px; }
+        .word-meaning { color: #606266; margin-bottom: 8px; }
+        .word-collocation { color: #909399; font-size: 14px; }
+        .empty-state, .loading-state { text-align: center; padding: 40px; color: #909399; }
+        .loading-state { display: none; }
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 1000; }
+        .modal { background: white; border-radius: 8px; padding: 24px; width: 400px; max-width: 90%; }
+        .modal h3 { margin-bottom: 16px; color: #303133; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 6px; color: #606266; font-size: 14px; }
+        .form-group input, .form-group select { width: 100%; }
+        .modal-footer { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
+        .error-toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #f56c6c; color: white; padding: 12px 24px; border-radius: 4px; display: none; z-index: 2000; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 顶部区域 -->
+        <div class="top-bar">
+            <select id="sceneSelect">
+                <option value="">请选择场景</option>
+            </select>
+            <select id="topicSelect" disabled>
+                <option value="">请选择主题</option>
+            </select>
+            <button id="resetBtn" class="btn-secondary">重置</button>
+            <button id="addWordBtn">新增单词</button>
+        </div>
+
+        <!-- 加载状态 -->
+        <div id="loading" class="loading-state">加载中...</div>
+
+        <!-- 词汇列表 -->
+        <div id="wordList" class="word-list"></div>
+
+        <!-- 空状态 -->
+        <div id="emptyState" class="empty-state" style="display: none;">暂无数据</div>
+
+        <!-- 加载更多按钮 -->
+        <div style="text-align: center;">
+            <button id="loadMoreBtn" style="display: none;">加载更多</button>
+        </div>
+    </div>
+
+    <!-- 新增单词弹窗 -->
+    <div id="modalOverlay" class="modal-overlay">
+        <div class="modal">
+            <h3>新增单词</h3>
+            <div class="form-group">
+                <label>场景</label>
+                <input type="text" id="newScene" placeholder="请输入场景">
+            </div>
+            <div class="form-group">
+                <label>主题</label>
+                <input type="text" id="newTopic" placeholder="请输入主题">
+            </div>
+            <div class="form-group">
+                <label>单词</label>
+                <input type="text" id="newWord" placeholder="请输入单词">
+            </div>
+            <div class="form-group">
+                <label>词性</label>
+                <input type="text" id="newPos" placeholder="请输入词性（如n., v.）">
+            </div>
+            <div class="form-group">
+                <label>释义</label>
+                <input type="text" id="newExplain" placeholder="请输入释义">
+            </div>
+            <div class="form-group">
+                <label>搭配</label>
+                <input type="text" id="newCollocation" placeholder="请输入搭配">
+            </div>
+            <div class="modal-footer">
+                <button id="cancelBtn" class="btn-secondary">取消</button>
+                <button id="submitBtn" class="btn-success">提交</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 错误提示 -->
+    <div id="errorToast" class="error-toast"></div>
+
+    <script>
+        const API_BASE = "/api";
+
+        const sceneSelect = document.getElementById("sceneSelect");
+        const topicSelect = document.getElementById("topicSelect");
+        const resetBtn = document.getElementById("resetBtn");
+        const addWordBtn = document.getElementById("addWordBtn");
+        const wordList = document.getElementById("wordList");
+        const emptyState = document.getElementById("emptyState");
+        const loading = document.getElementById("loading");
+        const loadMoreBtn = document.getElementById("loadMoreBtn");
+        const modalOverlay = document.getElementById("modalOverlay");
+        const cancelBtn = document.getElementById("cancelBtn");
+        const submitBtn = document.getElementById("submitBtn");
+        const errorToast = document.getElementById("errorToast");
+
+        let currentScene = "";
+        let currentTopic = "";
+        let currentOffset = 0;
+        let hasMore = false;
+
+        function showError(message) {
+            errorToast.textContent = message;
+            errorToast.style.display = "block";
+            setTimeout(() => {
+                errorToast.style.display = "none";
+            }, 3000);
+        }
+
+        function setLoading(show) {
+            loading.style.display = show ? "block" : "none";
+        }
+
+        async function loadScenes() {
+            try {
+                const res = await fetch(`${API_BASE}/scenes`);
+                const scenes = await res.json();
+                sceneSelect.innerHTML = '<option value="">请选择场景</option>';
+                scenes.forEach(scene => {
+                    const option = document.createElement("option");
+                    option.value = scene;
+                    option.textContent = scene;
+                    sceneSelect.appendChild(option);
+                });
+            } catch (err) {
+                showError("加载场景失败");
+            }
+        }
+
+        async function loadTopics(scene) {
+            try {
+                const res = await fetch(`${API_BASE}/scenes/${scene}/topics`);
+                const topics = await res.json();
+                topicSelect.innerHTML = '<option value="">请选择主题</option>';
+                topics.forEach(topic => {
+                    const option = document.createElement("option");
+                    option.value = topic;
+                    option.textContent = topic;
+                    topicSelect.appendChild(option);
+                });
+            } catch (err) {
+                showError("加载主题失败");
+            }
+        }
+
+        async function loadWords(reset = false) {
+            if (reset) {
+                currentOffset = 0;
+                wordList.innerHTML = "";
+                hasMore = false;
+            }
+            if (!currentScene || !currentTopic) return;
+
+            setLoading(true);
+            try {
+                const res = await fetch(`${API_BASE}/words?scene=${encodeURIComponent(currentScene)}&topic=${encodeURIComponent(currentTopic)}&offset=${currentOffset}&limit=20`);
+                const words = await res.json();
+                
+                setLoading(false);
+
+                if (words.length < 20) {
+                    hasMore = false;
+                    loadMoreBtn.style.display = "none";
+                } else {
+                    hasMore = true;
+                    loadMoreBtn.style.display = "inline-block";
+                }
+
+                if (words.length === 0 && currentOffset === 0) {
+                    emptyState.style.display = "block";
+                    wordList.style.display = "none";
+                } else {
+                    emptyState.style.display = "none";
+                    wordList.style.display = "grid";
+                    words.forEach(word => {
+                        const card = document.createElement("div");
+                        card.className = "word-card";
+                        card.innerHTML = `
+                            <div class="word-header">
+                                <span class="word-text">${word.word}</span>
+                                ${word.pos ? `<span class="word-pos">${word.pos}</span>` : ''}
+                            </div>
+                            ${word.explain ? `<div class="word-meaning">${word.explain}</div>` : ''}
+                            ${word.collocation ? `<div class="word-collocation">搭配：${word.collocation}</div>` : ''}
+                        `;
+                        wordList.appendChild(card);
+                    });
+                }
+            } catch (err) {
+                setLoading(false);
+                showError("加载词汇失败");
+            }
+        }
+
+        sceneSelect.addEventListener("change", async () => {
+            currentScene = sceneSelect.value;
+            currentTopic = "";
+            topicSelect.value = "";
+            topicSelect.disabled = !currentScene;
+            wordList.innerHTML = "";
+            emptyState.style.display = "none";
+            loadMoreBtn.style.display = "none";
+            
+            if (currentScene) {
+                await loadTopics(currentScene);
+            }
+        });
+
+        topicSelect.addEventListener("change", async () => {
+            currentTopic = topicSelect.value;
+            if (currentTopic) {
+                await loadWords(true);
+            }
+        });
+
+        resetBtn.addEventListener("click", () => {
+            currentScene = "";
+            currentTopic = "";
+            sceneSelect.value = "";
+            topicSelect.value = "";
+            topicSelect.disabled = true;
+            wordList.innerHTML = "";
+            emptyState.style.display = "none";
+            loadMoreBtn.style.display = "none";
+        });
+
+        loadMoreBtn.addEventListener("click", async () => {
+            currentOffset += 20;
+            await loadWords(false);
+        });
+
+        addWordBtn.addEventListener("click", () => {
+            modalOverlay.style.display = "flex";
+            document.getElementById("newScene").value = currentScene;
+            document.getElementById("newTopic").value = currentTopic;
+        });
+
+        cancelBtn.addEventListener("click", () => {
+            modalOverlay.style.display = "none";
+        });
+        modalOverlay.addEventListener("click", (e) => {
+            if (e.target === modalOverlay) {
+                modalOverlay.style.display = "none";
+            }
+        });
+
+        submitBtn.addEventListener("click", async () => {
+            const scene = document.getElementById("newScene").value.trim();
+            const topic = document.getElementById("newTopic").value.trim();
+            const word = document.getElementById("newWord").value.trim();
+            const pos = document.getElementById("newPos").value.trim();
+            const explain = document.getElementById("newExplain").value.trim();
+            const collocation = document.getElementById("newCollocation").value.trim();
+
+            if (!scene || !topic || !word) {
+                showError("场景、主题、单词不能为空");
+                return;
+            }
+
+            try {
+                const res = await fetch(`${API_BASE}/words`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ scene, topic, word, pos, explain, collocation })
+                });
+                if (res.ok) {
+                    modalOverlay.style.display = "none";
+                    await loadScenes();
+                    if (scene === currentScene && topic === currentTopic) {
+                        await loadWords(true);
+                    }
+                } else {
+                    showError("新增单词失败");
+                }
+            } catch (err) {
+                showError("新增单词失败");
+            }
+        });
+
+        loadScenes();
+    </script>
+</body>
+</html>
