@@ -72,11 +72,15 @@
             <h3>新增单词</h3>
             <div class="form-group">
                 <label>场景</label>
-                <input type="text" id="newScene" placeholder="请输入场景">
+                <select id="newScene">
+                    <option value="">请选择场景</option>
+                </select>
             </div>
             <div class="form-group">
                 <label>主题</label>
-                <input type="text" id="newTopic" placeholder="请输入主题">
+                <select id="newTopic" disabled>
+                    <option value="">请选择主题</option>
+                </select>
             </div>
             <div class="form-group">
                 <label>单词</label>
@@ -169,6 +173,41 @@
             }
         }
 
+        async function loadModalScenes() {
+            try {
+                const res = await fetch(`${API_BASE}/scenes`);
+                const scenes = await res.json();
+                const select = document.getElementById("newScene");
+                select.innerHTML = '<option value="">请选择场景</option>';
+                scenes.forEach(scene => {
+                    const option = document.createElement("option");
+                    option.value = scene;
+                    option.textContent = scene;
+                    select.appendChild(option);
+                });
+            } catch (err) {
+                showError("加载场景失败");
+            }
+        }
+
+        async function loadModalTopics(scene) {
+            try {
+                const res = await fetch(`${API_BASE}/scenes/${encodeURIComponent(scene)}/topics`);
+                const topics = await res.json();
+                const select = document.getElementById("newTopic");
+                select.innerHTML = '<option value="">请选择主题</option>';
+                select.disabled = false;
+                topics.forEach(topic => {
+                    const option = document.createElement("option");
+                    option.value = topic;
+                    option.textContent = topic;
+                    select.appendChild(option);
+                });
+            } catch (err) {
+                showError("加载主题失败");
+            }
+        }
+
         async function loadWords(reset = false) {
             if (reset) {
                 currentOffset = 0;
@@ -232,6 +271,17 @@
             }
         });
 
+        // 弹窗中场景选择变化
+        document.getElementById("newScene").addEventListener("change", async () => {
+            const newScene = document.getElementById("newScene").value;
+            const newTopicSelect = document.getElementById("newTopic");
+            newTopicSelect.innerHTML = '<option value="">请选择主题</option>';
+            newTopicSelect.disabled = !newScene;
+            if (newScene) {
+                await loadModalTopics(newScene);
+            }
+        });
+
         topicSelect.addEventListener("change", async () => {
             currentTopic = topicSelect.value;
             if (currentTopic) {
@@ -255,10 +305,19 @@
             await loadWords(false);
         });
 
-        addWordBtn.addEventListener("click", () => {
+        addWordBtn.addEventListener("click", async () => {
             modalOverlay.style.display = "flex";
-            document.getElementById("newScene").value = currentScene;
-            document.getElementById("newTopic").value = currentTopic;
+            await loadModalScenes();
+            // 设置默认选中当前场景和主题
+            const newSceneSelect = document.getElementById("newScene");
+            const newTopicSelect = document.getElementById("newTopic");
+            if (currentScene) {
+                newSceneSelect.value = currentScene;
+                await loadModalTopics(currentScene);
+                if (currentTopic) {
+                    newTopicSelect.value = currentTopic;
+                }
+            }
         });
 
         cancelBtn.addEventListener("click", () => {
@@ -271,8 +330,8 @@
         });
 
         submitBtn.addEventListener("click", async () => {
-            const scene = document.getElementById("newScene").value.trim();
-            const topic = document.getElementById("newTopic").value.trim();
+            const scene = document.getElementById("newScene").value;
+            const topic = document.getElementById("newTopic").value;
             const word = document.getElementById("newWord").value.trim();
             const pos = document.getElementById("newPos").value.trim();
             const explain = document.getElementById("newExplain").value.trim();
