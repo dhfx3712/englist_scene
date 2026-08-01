@@ -5,6 +5,7 @@ from sqlalchemy import distinct
 from typing import List
 from .database import get_db, engine
 from . import models, schemas
+from .routers import dialogue
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -17,6 +18,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 包含对话生成路由
+app.include_router(dialogue.router)
 
 @app.get("/api/scenes", response_model=List[str])
 def get_scenes(db: Session = Depends(get_db)):
@@ -36,8 +40,7 @@ def get_words(
     topic: str,
     offset: int = 0,
     limit: int = 20,
-    db: Session = Depends(get_db)
-):
+    db: Session = Depends(get_db)):
     words = db.query(models.SceneWord).filter(
         models.SceneWord.scene == scene,
         models.SceneWord.topic == topic
