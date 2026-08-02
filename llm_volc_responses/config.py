@@ -1,8 +1,13 @@
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 # 项目根目录
 BASE_DIR = Path(__file__).parent.parent
+
+# Load .env file from parent directory
+env_path = BASE_DIR / ".env"
+load_dotenv(env_path)
 
 # 火山 CodingPlan 配置（复用现有环境变量）
 VOLC_API_KEY = os.getenv('ARK_API_KEY', 'your-volc-api-key')

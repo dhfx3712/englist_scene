@@ -9,10 +9,19 @@ import re
 import random
 from pathlib import Path
 from pydantic import BaseModel
+from dotenv import load_dotenv
+import os
 from .database import get_db, engine
 from . import models, schemas
 from .routers import dialogue
 from .config import logger
+
+# Load .env file FIRST THING!
+load_dotenv()
+logger.info(f"ARK_API_KEY loaded: {os.getenv('ARK_API_KEY')[:10] if os.getenv('ARK_API_KEY') else None}...")
+logger.info(f"VOLC_BASE_URL: {os.getenv('VOLC_BASE_URL')}")
+
+# NOW import llm_client!
 from llm_volc_responses.client import llm_client
 
 models.Base.metadata.create_all(bind=engine)
@@ -127,7 +136,8 @@ def get_words(
     topic: str,
     offset: int = 0,
     limit: int = 20,
-    db: Session = Depends(get_db)):
+    db: Session = Depends(get_db)
+):
     logger.debug(f"Getting words for {scene} - {topic}, offset={offset}, limit={limit}")
     try:
         words = db.query(models.SceneWord).filter(
@@ -161,7 +171,8 @@ def get_examples(
     topic: str,
     offset: int = 0,
     limit: int = 20,
-    db: Session = Depends(get_db)):
+    db: Session = Depends(get_db)
+):
     logger.debug(f"Getting examples for {scene} - {topic}, offset={offset}, limit={limit}")
     try:
         examples = db.query(models.ExampleParagraph).filter(
