@@ -18,12 +18,14 @@
         .btn-secondary:hover { background: #a6a9ad; }
         .btn-success { background: #67c23a; }
         .btn-success:hover { background: #85ce61; }
+        .btn-warning { background: #e6a23c; }
+        .btn-warning:hover { background: #ebb563; }
         .word-list { display: grid; gap: 16px; margin-bottom: 24px; }
         .word-card { background: #fafafa; border: 1px solid #ebeef5; border-radius: 6px; padding: 16px; }
         .word-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
         .word-text { font-size: 22px; font-weight: 600; color: #303133; }
         .word-pos { color: #909399; font-size: 14px; }
-        .word-meaning { color: #606266; margin-bottom: 8px; }
+        .word-meaning { color: #606266; margin-bottom: 8px; white-space: pre-wrap; }
         .word-collocation { color: #909399; font-size: 14px; }
         .empty-state, .loading-state { text-align: center; padding: 40px; color: #909399; }
         .loading-state { display: none; }
@@ -35,11 +37,18 @@
         .form-group input, .form-group select { width: 100%; }
         .modal-footer { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
         .error-toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #f56c6c; color: white; padding: 12px 24px; border-radius: 4px; display: none; z-index: 2000; }
+        .log-panel { position: fixed; bottom: 20px; right: 20px; background: #303133; color: white; padding: 12px 16px; border-radius: 4px; cursor: pointer; z-index: 1500; }
+        .log-modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border-radius: 8px; padding: 24px; width: 600px; max-width: 90%; max-height: 80vh; overflow-y: auto; z-index: 2001; display: none; }
+        .log-modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 2000; display: none; }
+        .log-entry { padding: 8px 12px; border-bottom: 1px solid #eee; font-family: monospace; font-size: 12px; }
+        .log-entry.error { background: #fef0f0; color: #f56c6c; }
+        .log-entry.warn { background: #fdf6ec; color: #e6a23c; }
+        .log-entry.info { background: #f0f9ff; color: #409eff; }
+        .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
     </style>
 </head>
 <body>
     <div class="container">
-        <!-- 顶部区域 -->
         <div class="top-bar">
             <select id="sceneSelect">
                 <option value="">请选择场景</option>
@@ -55,22 +64,14 @@
             <button id="addWordBtn">新增单词</button>
         </div>
 
-        <!-- 加载状态 -->
         <div id="loading" class="loading-state">加载中...</div>
-
-        <!-- 词汇列表 -->
         <div id="wordList" class="word-list"></div>
-
-        <!-- 空状态 -->
         <div id="emptyState" class="empty-state" style="display: none;">暂无数据</div>
-
-        <!-- 加载更多按钮 -->
         <div style="text-align: center;">
             <button id="loadMoreBtn" style="display: none;">加载更多</button>
         </div>
     </div>
 
-    <!-- 新增单词弹窗 -->
     <div id="modalOverlay" class="modal-overlay">
         <div class="modal">
             <h3>新增单词</h3>
@@ -104,30 +105,110 @@
             </div>
             <div class="modal-footer">
                 <button id="cancelBtn" class="btn-secondary">取消</button>
-                <button id="submitBtn" class="btn-success">提交</button>
+                <button id="submitBtn" class="btn-success">确定</button>
             </div>
         </div>
     </div>
 
-    <!-- 错误提示 -->
+    <div class="log-panel" id="logPanel">
+        日志 <span id="logCount">0</span>
+    </div>
+    <div class="log-modal-overlay" id="logModalOverlay"></div>
+    <div class="log-modal" id="logModal">
+        <div class="log-header">
+            <h3>前端日志</h3>
+            <div>
+                <button id="clearLogsBtn" class="btn-secondary" style="padding: 6px 12px; font-size: 12px;">清空</button>
+                <button id="closeLogsBtn" class="btn-secondary" style="padding: 6px 12px; font-size: 12px; margin-left: 8px;">关闭</button>
+            </div>
+        </div>
+        <div id="logEntries"></div>
+    </div>
+
     <div id="errorToast" class="error-toast"></div>
 
     <script>
         const API_BASE = "/api";
+        
+        // 前端日志系统
+        const frontendLogs = [];
+        const MAX_LOGS = 100;
+        
+        function log(level, message, data = null) {
+            const timestamp = new Date().toISOString();
+            const logEntry = { timestamp, level, message, data };
+            
+            frontendLogs.push(logEntry);
+            if (frontendLogs.length > MAX_LOGS) {
+                frontendLogs.shift();
+            }
+            
+            updateLogPanel();
+            console[level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'log'](`[${level.toUpperCase()}] ${message}`, data || '');
+        }
+        
+        function updateLogPanel() {
+            const logCount = document.getElementById('logCount');
+            const errorCount = frontendLogs.filter(l => l.level === 'error').length;
+            logCount.textContent = errorCount > 0 ? `${frontendLogs.length} (${errorCount}错误)` : frontendLogs.length;
+        }
+        
+        function showLogs() {
+            const logModal = document.getElementById('logModal');
+            const logOverlay = document.getElementById('logModalOverlay');
+            const logEntries = document.getElementById('logEntries');
+            
+            logEntries.innerHTML = frontendLogs.map(entry => `
+                <div class="log-entry ${entry.level}">
+                    <div><strong>${entry.timestamp}</strong> [${entry.level.toUpperCase()}]</div>
+                    <div>${entry.message}</div>
+                    ${entry.data ? `<div style="margin-top: 4px; color: #666;">${JSON.stringify(entry.data)}</div>` : ''}
+                </div>
+            `).reverse().join('');
+            
+            logModal.style.display = 'block';
+            logOverlay.style.display = 'block';
+        }
+        
+        function hideLogs() {
+            document.getElementById('logModal').style.display = 'none';
+            document.getElementById('logModalOverlay').style.display = 'none';
+        }
+        
+        function clearLogs() {
+            frontendLogs.length = 0;
+            updateLogPanel();
+            document.getElementById('logEntries').innerHTML = '';
+            log('info', '日志已清空');
+        }
+        
+        // 全局错误捕获
+        window.onerror = function(message, source, lineno, colno, error) {
+            log('error', `全局错误: ${message}`, { source, lineno, colno, error: error?.stack });
+            return false;
+        };
+        
+        window.addEventListener('unhandledrejection', function(event) {
+            log('error', '未处理的Promise拒绝', { reason: event.reason });
+        });
 
-        const sceneSelect = document.getElementById("sceneSelect");
-        const topicSelect = document.getElementById("topicSelect");
-        const typeSelect = document.getElementById("typeSelect");
-        const resetBtn = document.getElementById("resetBtn");
-        const addWordBtn = document.getElementById("addWordBtn");
-        const wordList = document.getElementById("wordList");
-        const emptyState = document.getElementById("emptyState");
-        const loading = document.getElementById("loading");
-        const loadMoreBtn = document.getElementById("loadMoreBtn");
-        const modalOverlay = document.getElementById("modalOverlay");
-        const cancelBtn = document.getElementById("cancelBtn");
-        const submitBtn = document.getElementById("submitBtn");
-        const errorToast = document.getElementById("errorToast");
+        const sceneSelect = document.getElementById('sceneSelect');
+        const topicSelect = document.getElementById('topicSelect');
+        const typeSelect = document.getElementById('typeSelect');
+        const resetBtn = document.getElementById('resetBtn');
+        const addWordBtn = document.getElementById('addWordBtn');
+        const wordList = document.getElementById('wordList');
+        const emptyState = document.getElementById('emptyState');
+        const loading = document.getElementById('loading');
+        const loadMoreBtn = document.getElementById('loadMoreBtn');
+        const modalOverlay = document.getElementById('modalOverlay');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const submitBtn = document.getElementById('submitBtn');
+        const errorToast = document.getElementById('errorToast');
+        const logPanel = document.getElementById('logPanel');
+        const logModalOverlay = document.getElementById('logModalOverlay');
+        const closeLogsBtn = document.getElementById('closeLogsBtn');
+        const clearLogsBtn = document.getElementById('clearLogsBtn');
 
         let currentScene = "";
         let currentTopic = "";
@@ -135,82 +216,97 @@
         let currentType = "word";
         let hasMore = false;
 
+        log('info', '应用初始化');
+
         function showError(message) {
+            log('error', message);
             errorToast.textContent = message;
-            errorToast.style.display = "block";
+            errorToast.style.display = 'block';
             setTimeout(() => {
-                errorToast.style.display = "none";
+                errorToast.style.display = 'none';
             }, 3000);
         }
 
         function setLoading(show) {
-            loading.style.display = show ? "block" : "none";
+            loading.style.display = show ? 'block' : 'none';
         }
 
         async function loadScenes() {
+            log('info', '加载场景列表');
             try {
                 const res = await fetch(`${API_BASE}/scenes`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const scenes = await res.json();
+                log('info', '场景加载成功', { count: scenes.length });
                 sceneSelect.innerHTML = '<option value="">请选择场景</option>';
                 scenes.forEach(scene => {
-                    const option = document.createElement("option");
+                    const option = document.createElement('option');
                     option.value = scene;
                     option.textContent = scene;
                     sceneSelect.appendChild(option);
                 });
             } catch (err) {
-                showError("加载场景失败");
+                log('error', '加载场景失败', { error: err.message });
+                showError('加载场景失败');
             }
         }
 
         async function loadTopics(scene) {
+            log('info', '加载主题列表', { scene });
             try {
-                const res = await fetch(`${API_BASE}/scenes/${scene}/topics`);
+                const res = await fetch(`${API_BASE}/scenes/${encodeURIComponent(scene)}/topics`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const topics = await res.json();
+                log('info', '主题加载成功', { scene, count: topics.length });
                 topicSelect.innerHTML = '<option value="">请选择主题</option>';
                 topics.forEach(topic => {
-                    const option = document.createElement("option");
+                    const option = document.createElement('option');
                     option.value = topic;
                     option.textContent = topic;
                     topicSelect.appendChild(option);
                 });
             } catch (err) {
-                showError("加载主题失败");
+                log('error', '加载主题失败', { scene, error: err.message });
+                showError('加载主题失败');
             }
         }
 
         async function loadModalScenes() {
             try {
                 const res = await fetch(`${API_BASE}/scenes`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const scenes = await res.json();
-                const select = document.getElementById("newScene");
+                const select = document.getElementById('newScene');
                 select.innerHTML = '<option value="">请选择场景</option>';
                 scenes.forEach(scene => {
-                    const option = document.createElement("option");
+                    const option = document.createElement('option');
                     option.value = scene;
                     option.textContent = scene;
                     select.appendChild(option);
                 });
             } catch (err) {
-                showError("加载场景失败");
+                log('error', '加载弹窗场景失败', { error: err.message });
+                showError('加载场景失败');
             }
         }
 
         async function loadModalTopics(scene) {
             try {
                 const res = await fetch(`${API_BASE}/scenes/${encodeURIComponent(scene)}/topics`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const topics = await res.json();
-                const select = document.getElementById("newTopic");
+                const select = document.getElementById('newTopic');
                 select.innerHTML = '<option value="">请选择主题</option>';
                 select.disabled = false;
                 topics.forEach(topic => {
-                    const option = document.createElement("option");
+                    const option = document.createElement('option');
                     option.value = topic;
                     option.textContent = topic;
                     select.appendChild(option);
                 });
             } catch (err) {
-                showError("加载主题失败");
+                log('error', '加载弹窗主题失败', { scene, error: err.message });
+                showError('加载主题失败');
             }
         }
 
@@ -222,30 +318,33 @@
             }
             if (!currentScene || !currentTopic) return;
 
+            log('info', '加载单词', { scene: currentScene, topic: currentTopic, offset: currentOffset });
             setLoading(true);
             try {
                 const res = await fetch(`${API_BASE}/words?scene=${encodeURIComponent(currentScene)}&topic=${encodeURIComponent(currentTopic)}&offset=${currentOffset}&limit=20`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const words = await res.json();
+                log('info', '单词加载成功', { count: words.length });
                 
                 setLoading(false);
 
                 if (words.length < 20) {
                     hasMore = false;
-                    loadMoreBtn.style.display = "none";
+                    loadMoreBtn.style.display = 'none';
                 } else {
                     hasMore = true;
-                    loadMoreBtn.style.display = "inline-block";
+                    loadMoreBtn.style.display = 'inline-block';
                 }
 
                 if (words.length === 0 && currentOffset === 0) {
-                    emptyState.style.display = "block";
-                    wordList.style.display = "none";
+                    emptyState.style.display = 'block';
+                    wordList.style.display = 'none';
                 } else {
-                    emptyState.style.display = "none";
-                    wordList.style.display = "grid";
+                    emptyState.style.display = 'none';
+                    wordList.style.display = 'grid';
                     words.forEach(word => {
-                        const card = document.createElement("div");
-                        card.className = "word-card";
+                        const card = document.createElement('div');
+                        card.className = 'word-card';
                         card.innerHTML = `
                             <div class="word-header">
                                 <span class="word-text">${word.word}</span>
@@ -258,8 +357,9 @@
                     });
                 }
             } catch (err) {
+                log('error', '加载单词失败', { error: err.message });
                 setLoading(false);
-                showError("加载词汇失败");
+                showError('加载单词失败');
             }
         }
 
@@ -271,42 +371,46 @@
             }
             if (!currentScene || !currentTopic) return;
 
+            log('info', '加载例句', { scene: currentScene, topic: currentTopic, offset: currentOffset });
             setLoading(true);
             try {
                 const res = await fetch(`${API_BASE}/examples?scene=${encodeURIComponent(currentScene)}&topic=${encodeURIComponent(currentTopic)}&offset=${currentOffset}&limit=20`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const examples = await res.json();
+                log('info', '例句加载成功', { count: examples.length });
                 
                 setLoading(false);
 
                 if (examples.length < 20) {
                     hasMore = false;
-                    loadMoreBtn.style.display = "none";
+                    loadMoreBtn.style.display = 'none';
                 } else {
                     hasMore = true;
-                    loadMoreBtn.style.display = "inline-block";
+                    loadMoreBtn.style.display = 'inline-block';
                 }
 
                 if (examples.length === 0 && currentOffset === 0) {
-                    emptyState.style.display = "block";
-                    wordList.style.display = "none";
+                    emptyState.style.display = 'block';
+                    wordList.style.display = 'none';
                 } else {
-                    emptyState.style.display = "none";
-                    wordList.style.display = "grid";
+                    emptyState.style.display = 'none';
+                    wordList.style.display = 'grid';
                     examples.forEach(example => {
-                        const card = document.createElement("div");
-                        card.className = "word-card";
+                        const card = document.createElement('div');
+                        card.className = 'word-card';
                         card.innerHTML = `
                             <div class="word-header">
                                 <span class="word-text">例句</span>
                             </div>
-                            <div class="word-meaning" style="white-space: pre-wrap;">${example.example}</div>
+                            <div class="word-meaning">${example.example}</div>
                         `;
                         wordList.appendChild(card);
                     });
                 }
             } catch (err) {
+                log('error', '加载例句失败', { error: err.message });
                 setLoading(false);
-                showError("加载例句失败");
+                showError('加载例句失败');
             }
         }
 
@@ -318,9 +422,9 @@
             }
         }
 
-
         typeSelect.addEventListener("change", async () => {
             currentType = typeSelect.value;
+            log('info', '内容类型切换', { type: currentType });
             if (currentTopic) {
                 await loadContent(true);
             }
@@ -332,18 +436,18 @@
             topicSelect.value = "";
             topicSelect.disabled = !currentScene;
             wordList.innerHTML = "";
-            emptyState.style.display = "none";
-            loadMoreBtn.style.display = "none";
+            emptyState.style.display = 'none';
+            loadMoreBtn.style.display = 'none';
+            log('info', '场景选择变化', { scene: currentScene });
             
             if (currentScene) {
                 await loadTopics(currentScene);
             }
         });
 
-        // 弹窗中场景选择变化
-        document.getElementById("newScene").addEventListener("change", async () => {
-            const newScene = document.getElementById("newScene").value;
-            const newTopicSelect = document.getElementById("newTopic");
+        document.getElementById('newScene').addEventListener("change", async () => {
+            const newScene = document.getElementById('newScene').value;
+            const newTopicSelect = document.getElementById('newTopic');
             newTopicSelect.innerHTML = '<option value="">请选择主题</option>';
             newTopicSelect.disabled = !newScene;
             if (newScene) {
@@ -353,20 +457,22 @@
 
         topicSelect.addEventListener("change", async () => {
             currentTopic = topicSelect.value;
+            log('info', '主题选择变化', { topic: currentTopic });
             if (currentTopic) {
                 await loadContent(true);
             }
         });
 
         resetBtn.addEventListener("click", () => {
+            log('info', '重置操作');
             currentScene = "";
             currentTopic = "";
             sceneSelect.value = "";
             topicSelect.value = "";
             topicSelect.disabled = true;
             wordList.innerHTML = "";
-            emptyState.style.display = "none";
-            loadMoreBtn.style.display = "none";
+            emptyState.style.display = 'none';
+            loadMoreBtn.style.display = 'none';
         });
 
         loadMoreBtn.addEventListener("click", async () => {
@@ -375,11 +481,11 @@
         });
 
         addWordBtn.addEventListener("click", async () => {
-            modalOverlay.style.display = "flex";
+            log('info', '打开新增单词弹窗');
+            modalOverlay.style.display = 'flex';
             await loadModalScenes();
-            // 设置默认选中当前场景和主题
-            const newSceneSelect = document.getElementById("newScene");
-            const newTopicSelect = document.getElementById("newTopic");
+            const newSceneSelect = document.getElementById('newScene');
+            const newTopicSelect = document.getElementById('newTopic');
             if (currentScene) {
                 newSceneSelect.value = currentScene;
                 await loadModalTopics(currentScene);
@@ -390,24 +496,27 @@
         });
 
         cancelBtn.addEventListener("click", () => {
-            modalOverlay.style.display = "none";
+            log('info', '取消新增单词');
+            modalOverlay.style.display = 'none';
         });
         modalOverlay.addEventListener("click", (e) => {
             if (e.target === modalOverlay) {
-                modalOverlay.style.display = "none";
+                modalOverlay.style.display = 'none';
             }
         });
 
         submitBtn.addEventListener("click", async () => {
-            const scene = document.getElementById("newScene").value;
-            const topic = document.getElementById("newTopic").value;
-            const word = document.getElementById("newWord").value.trim();
-            const pos = document.getElementById("newPos").value.trim();
-            const explain = document.getElementById("newExplain").value.trim();
-            const collocation = document.getElementById("newCollocation").value.trim();
+            const scene = document.getElementById('newScene').value;
+            const topic = document.getElementById('newTopic').value;
+            const word = document.getElementById('newWord').value.trim();
+            const pos = document.getElementById('newPos').value.trim();
+            const explain = document.getElementById('newExplain').value.trim();
+            const collocation = document.getElementById('newCollocation').value.trim();
+
+            log('info', '提交新增单词', { scene, topic, word });
 
             if (!scene || !topic || !word) {
-                showError("场景、主题、单词不能为空");
+                showError('场景、主题、单词不能为空');
                 return;
             }
 
@@ -418,22 +527,29 @@
                     body: JSON.stringify({ scene, topic, word, pos, explain, collocation })
                 });
                 if (res.ok) {
-                    modalOverlay.style.display = "none";
+                    log('info', '单词新增成功');
+                    modalOverlay.style.display = 'none';
                     await loadScenes();
                     if (scene === currentScene && topic === currentTopic) {
                         await loadWords(true);
                     }
                 } else {
-                    showError("新增单词失败");
+                    log('error', '单词新增失败', { status: res.status });
+                    showError('新增单词失败');
                 }
             } catch (err) {
-                showError("新增单词失败");
+                log('error', '单词新增请求失败', { error: err.message });
+                showError('新增单词失败');
             }
         });
 
+        logPanel.addEventListener('click', showLogs);
+        logModalOverlay.addEventListener('click', hideLogs);
+        closeLogsBtn.addEventListener('click', hideLogs);
+        clearLogsBtn.addEventListener('click', clearLogs);
+
         loadScenes();
+        log('info', '应用初始化完成');
     </script>
 </body>
 </html>
-
-        
