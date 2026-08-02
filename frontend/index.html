@@ -30,6 +30,7 @@
         .empty-state, .loading-state { text-align: center; padding: 40px; color: #909399; }
         .loading-state { display: none; }
         .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 1000; }
+        .ai-modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 1001; }
         .modal { background: white; border-radius: 8px; padding: 24px; width: 400px; max-width: 90%; }
         .modal h3 { margin-bottom: 16px; color: #303133; }
         .form-group { margin-bottom: 16px; }
@@ -62,6 +63,7 @@
             </select>
             <button id="resetBtn" class="btn-secondary">重置</button>
             <button id="addWordBtn">新增单词</button>
+            <button id="addAIExampleBtn" class="btn-warning">新增AI例句</button>
         </div>
 
         <div id="loading" class="loading-state">加载中...</div>
@@ -93,7 +95,7 @@
             </div>
             <div class="form-group">
                 <label>词性</label>
-                <input type="text" id="newPos" placeholder="请输入词性（如n., v.）">
+                <input type="text" id="newPos" placeholder="请输入词性">
             </div>
             <div class="form-group">
                 <label>释义</label>
@@ -105,207 +107,176 @@
             </div>
             <div class="modal-footer">
                 <button id="cancelBtn" class="btn-secondary">取消</button>
-                <button id="submitBtn" class="btn-success">确定</button>
+                <button id="submitBtn" class="btn-success">确认</button>
             </div>
         </div>
     </div>
 
-    <div class="log-panel" id="logPanel">
-        日志 <span id="logCount">0</span>
-    </div>
-    <div class="log-modal-overlay" id="logModalOverlay"></div>
-    <div class="log-modal" id="logModal">
-        <div class="log-header">
-            <h3>前端日志</h3>
-            <div>
-                <button id="clearLogsBtn" class="btn-secondary" style="padding: 6px 12px; font-size: 12px;">清空</button>
-                <button id="closeLogsBtn" class="btn-secondary" style="padding: 6px 12px; font-size: 12px; margin-left: 8px;">关闭</button>
+    <div id="aiModalOverlay" class="ai-modal-overlay">
+        <div class="modal">
+            <h3>新增AI例句</h3>
+            <div class="form-group">
+                <label>场景</label>
+                <select id="aiScene">
+                    <option value="">请选择场景</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>主题</label>
+                <select id="aiTopic" disabled>
+                    <option value="">请选择主题</option>
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button id="aiCancelBtn" class="btn-secondary">取消</button>
+                <button id="aiSubmitBtn" class="btn-success">生成</button>
             </div>
         </div>
-        <div id="logEntries"></div>
     </div>
 
     <div id="errorToast" class="error-toast"></div>
+    <div id="logModalOverlay" class="log-modal-overlay"></div>
+    <div id="logModal" class="log-modal">
+        <div class="log-header">
+            <h3>操作日志</h3>
+            <div>
+                <button id="clearLogsBtn" class="btn-secondary">清空</button>
+                <button id="closeLogsBtn" class="btn-secondary">关闭</button>
+            </div>
+        </div>
+        <div id="logList"></div>
+    </div>
+    <div id="logPanel" class="log-panel">日志</div>
 
     <script>
         const API_BASE = "/api";
-        
-        // 前端日志系统
-        const frontendLogs = [];
-        const MAX_LOGS = 100;
-        
-        function log(level, message, data = null) {
-            const timestamp = new Date().toISOString();
-            const logEntry = { timestamp, level, message, data };
-            
-            frontendLogs.push(logEntry);
-            if (frontendLogs.length > MAX_LOGS) {
-                frontendLogs.shift();
-            }
-            
-            updateLogPanel();
-            console[level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'log'](`[${level.toUpperCase()}] ${message}`, data || '');
-        }
-        
-        function updateLogPanel() {
-            const logCount = document.getElementById('logCount');
-            const errorCount = frontendLogs.filter(l => l.level === 'error').length;
-            logCount.textContent = errorCount > 0 ? `${frontendLogs.length} (${errorCount}错误)` : frontendLogs.length;
-        }
-        
-        function showLogs() {
-            const logModal = document.getElementById('logModal');
-            const logOverlay = document.getElementById('logModalOverlay');
-            const logEntries = document.getElementById('logEntries');
-            
-            logEntries.innerHTML = frontendLogs.map(entry => `
-                <div class="log-entry ${entry.level}">
-                    <div><strong>${entry.timestamp}</strong> [${entry.level.toUpperCase()}]</div>
-                    <div>${entry.message}</div>
-                    ${entry.data ? `<div style="margin-top: 4px; color: #666;">${JSON.stringify(entry.data)}</div>` : ''}
-                </div>
-            `).reverse().join('');
-            
-            logModal.style.display = 'block';
-            logOverlay.style.display = 'block';
-        }
-        
-        function hideLogs() {
-            document.getElementById('logModal').style.display = 'none';
-            document.getElementById('logModalOverlay').style.display = 'none';
-        }
-        
-        function clearLogs() {
-            frontendLogs.length = 0;
-            updateLogPanel();
-            document.getElementById('logEntries').innerHTML = '';
-            log('info', '日志已清空');
-        }
-        
-        // 全局错误捕获
-        window.onerror = function(message, source, lineno, colno, error) {
-            log('error', `全局错误: ${message}`, { source, lineno, colno, error: error?.stack });
-            return false;
-        };
-        
-        window.addEventListener('unhandledrejection', function(event) {
-            log('error', '未处理的Promise拒绝', { reason: event.reason });
-        });
 
-        const sceneSelect = document.getElementById('sceneSelect');
-        const topicSelect = document.getElementById('topicSelect');
-        const typeSelect = document.getElementById('typeSelect');
-        const resetBtn = document.getElementById('resetBtn');
-        const addWordBtn = document.getElementById('addWordBtn');
-        const wordList = document.getElementById('wordList');
-        const emptyState = document.getElementById('emptyState');
-        const loading = document.getElementById('loading');
-        const loadMoreBtn = document.getElementById('loadMoreBtn');
-        const modalOverlay = document.getElementById('modalOverlay');
-        const cancelBtn = document.getElementById('cancelBtn');
-        const submitBtn = document.getElementById('submitBtn');
-        const errorToast = document.getElementById('errorToast');
-        const logPanel = document.getElementById('logPanel');
-        const logModalOverlay = document.getElementById('logModalOverlay');
-        const closeLogsBtn = document.getElementById('closeLogsBtn');
-        const clearLogsBtn = document.getElementById('clearLogsBtn');
+        const sceneSelect = document.getElementById("sceneSelect");
+        const topicSelect = document.getElementById("topicSelect");
+        const typeSelect = document.getElementById("typeSelect");
+        const resetBtn = document.getElementById("resetBtn");
+        const addWordBtn = document.getElementById("addWordBtn");
+        const addAIExampleBtn = document.getElementById("addAIExampleBtn");
+        const loadMoreBtn = document.getElementById("loadMoreBtn");
+        const wordList = document.getElementById("wordList");
+        const emptyState = document.getElementById("emptyState");
+        const loading = document.getElementById("loading");
+        const modalOverlay = document.getElementById("modalOverlay");
+        const aiModalOverlay = document.getElementById("aiModalOverlay");
+        const cancelBtn = document.getElementById("cancelBtn");
+        const aiCancelBtn = document.getElementById("aiCancelBtn");
+        const submitBtn = document.getElementById("submitBtn");
+        const aiSubmitBtn = document.getElementById("aiSubmitBtn");
+        const errorToast = document.getElementById("errorToast");
+        const logPanel = document.getElementById("logPanel");
+        const logModal = document.getElementById("logModal");
+        const logModalOverlay = document.getElementById("logModalOverlay");
+        const logList = document.getElementById("logList");
+        const closeLogsBtn = document.getElementById("closeLogsBtn");
+        const clearLogsBtn = document.getElementById("clearLogsBtn");
 
         let currentScene = "";
         let currentTopic = "";
         let currentOffset = 0;
         let currentType = "word";
-        let hasMore = false;
+        let logs = [];
 
-        log('info', '应用初始化');
-
-        function showError(message) {
-            log('error', message);
-            errorToast.textContent = message;
+        function showError(msg) {
+            errorToast.textContent = msg;
             errorToast.style.display = 'block';
             setTimeout(() => {
                 errorToast.style.display = 'none';
             }, 3000);
         }
 
-        function setLoading(show) {
-            loading.style.display = show ? 'block' : 'none';
+        function log(level, message, data = {}) {
+            const entry = {
+                time: new Date().toISOString(),
+                level,
+                message,
+                data
+            };
+            logs.push(entry);
+            renderLogs();
+        }
+
+        function renderLogs() {
+            logList.innerHTML = logs.reverse().map(entry => `
+                <div class="log-entry ${entry.level}">
+                    <strong>${entry.time}</strong> - ${entry.message}
+                    ${Object.keys(entry.data).length ? `<pre>${JSON.stringify(entry.data, null, 2)}</pre>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function showLogs() {
+            logModalOverlay.style.display = 'block';
+            logModal.style.display = 'block';
+        }
+
+        function hideLogs() {
+            logModalOverlay.style.display = 'none';
+            logModal.style.display = 'none';
+        }
+
+        function clearLogs() {
+            logs = [];
+            renderLogs();
         }
 
         async function loadScenes() {
-            log('info', '加载场景列表');
             try {
                 const res = await fetch(`${API_BASE}/scenes`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const scenes = await res.json();
-                log('info', '场景加载成功', { count: scenes.length });
-                sceneSelect.innerHTML = '<option value="">请选择场景</option>';
-                scenes.forEach(scene => {
-                    const option = document.createElement('option');
-                    option.value = scene;
-                    option.textContent = scene;
-                    sceneSelect.appendChild(option);
-                });
+                sceneSelect.innerHTML = '<option value="">请选择场景</option>' + 
+                    scenes.map(s => `<option value="${s}">${s}</option>`).join('');
+                log('info', '场景列表加载完成', { count: scenes.length });
             } catch (err) {
-                log('error', '加载场景失败', { error: err.message });
+                log('error', '场景列表加载失败', { error: err.message });
                 showError('加载场景失败');
-            }
-        }
-
-        async function loadTopics(scene) {
-            log('info', '加载主题列表', { scene });
-            try {
-                const res = await fetch(`${API_BASE}/scenes/${encodeURIComponent(scene)}/topics`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const topics = await res.json();
-                log('info', '主题加载成功', { scene, count: topics.length });
-                topicSelect.innerHTML = '<option value="">请选择主题</option>';
-                topics.forEach(topic => {
-                    const option = document.createElement('option');
-                    option.value = topic;
-                    option.textContent = topic;
-                    topicSelect.appendChild(option);
-                });
-            } catch (err) {
-                log('error', '加载主题失败', { scene, error: err.message });
-                showError('加载主题失败');
             }
         }
 
         async function loadModalScenes() {
             try {
                 const res = await fetch(`${API_BASE}/scenes`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const scenes = await res.json();
-                const select = document.getElementById('newScene');
-                select.innerHTML = '<option value="">请选择场景</option>';
-                scenes.forEach(scene => {
-                    const option = document.createElement('option');
-                    option.value = scene;
-                    option.textContent = scene;
-                    select.appendChild(option);
-                });
+                document.getElementById('newScene').innerHTML = '<option value="">请选择场景</option>' + 
+                    scenes.map(s => `<option value="${s}">${s}</option>`).join('');
+                document.getElementById('aiScene').innerHTML = '<option value="">请选择场景</option>' + 
+                    scenes.map(s => `<option value="${s}">${s}</option>`).join('');
             } catch (err) {
-                log('error', '加载弹窗场景失败', { error: err.message });
+                log('error', '弹窗场景列表加载失败', { error: err.message });
                 showError('加载场景失败');
+            }
+        }
+
+        async function loadTopics(scene) {
+            try {
+                const res = await fetch(`${API_BASE}/scenes/${encodeURIComponent(scene)}/topics`);
+                const topics = await res.json();
+                topicSelect.innerHTML = '<option value="">请选择主题</option>' + 
+                    topics.map(t => `<option value="${t}">${t}</option>`).join('');
+                topicSelect.disabled = false;
+                log('info', '主题列表加载完成', { scene, count: topics.length });
+            } catch (err) {
+                log('error', '主题列表加载失败', { error: err.message });
+                showError('加载主题失败');
             }
         }
 
         async function loadModalTopics(scene) {
             try {
                 const res = await fetch(`${API_BASE}/scenes/${encodeURIComponent(scene)}/topics`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const topics = await res.json();
-                const select = document.getElementById('newTopic');
-                select.innerHTML = '<option value="">请选择主题</option>';
-                select.disabled = false;
-                topics.forEach(topic => {
-                    const option = document.createElement('option');
-                    option.value = topic;
-                    option.textContent = topic;
-                    select.appendChild(option);
-                });
+                document.getElementById('newTopic').innerHTML = '<option value="">请选择主题</option>' + 
+                    topics.map(t => `<option value="${t}">${t}</option>`).join('');
+                document.getElementById('newTopic').disabled = false;
+                document.getElementById('aiTopic').innerHTML = '<option value="">请选择主题</option>' + 
+                    topics.map(t => `<option value="${t}">${t}</option>`).join('');
+                document.getElementById('aiTopic').disabled = false;
             } catch (err) {
-                log('error', '加载弹窗主题失败', { scene, error: err.message });
+                log('error', '弹窗主题列表加载失败', { error: err.message });
                 showError('加载主题失败');
             }
         }
@@ -314,34 +285,17 @@
             if (reset) {
                 currentOffset = 0;
                 wordList.innerHTML = "";
-                hasMore = false;
             }
-            if (!currentScene || !currentTopic) return;
-
-            log('info', '加载单词', { scene: currentScene, topic: currentTopic, offset: currentOffset });
-            setLoading(true);
+            loading.style.display = 'block';
             try {
-                const res = await fetch(`${API_BASE}/words?scene=${encodeURIComponent(currentScene)}&topic=${encodeURIComponent(currentTopic)}&offset=${currentOffset}&limit=20`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const res = await fetch(`${API_BASE}/words?scene=${encodeURIComponent(currentScene)}&topic=${encodeURIComponent(currentTopic)}&offset=${currentOffset}`);
                 const words = await res.json();
-                log('info', '单词加载成功', { count: words.length });
-                
-                setLoading(false);
-
-                if (words.length < 20) {
-                    hasMore = false;
-                    loadMoreBtn.style.display = 'none';
-                } else {
-                    hasMore = true;
-                    loadMoreBtn.style.display = 'inline-block';
-                }
-
+                loading.style.display = 'none';
                 if (words.length === 0 && currentOffset === 0) {
                     emptyState.style.display = 'block';
-                    wordList.style.display = 'none';
+                    loadMoreBtn.style.display = 'none';
                 } else {
                     emptyState.style.display = 'none';
-                    wordList.style.display = 'grid';
                     words.forEach(word => {
                         const card = document.createElement('div');
                         card.className = 'word-card';
@@ -351,14 +305,16 @@
                                 ${word.pos ? `<span class="word-pos">${word.pos}</span>` : ''}
                             </div>
                             ${word.explain ? `<div class="word-meaning">${word.explain}</div>` : ''}
-                            ${word.collocation ? `<div class="word-collocation">搭配：${word.collocation}</div>` : ''}
+                            ${word.collocation ? `<div class="word-collocation">${word.collocation}</div>` : ''}
                         `;
                         wordList.appendChild(card);
                     });
+                    loadMoreBtn.style.display = words.length === 20 ? 'inline-block' : 'none';
                 }
+                log('info', '单词列表加载完成', { scene: currentScene, topic: currentTopic, count: words.length });
             } catch (err) {
-                log('error', '加载单词失败', { error: err.message });
-                setLoading(false);
+                loading.style.display = 'none';
+                log('error', '单词列表加载失败', { error: err.message });
                 showError('加载单词失败');
             }
         }
@@ -367,49 +323,31 @@
             if (reset) {
                 currentOffset = 0;
                 wordList.innerHTML = "";
-                hasMore = false;
             }
-            if (!currentScene || !currentTopic) return;
-
-            log('info', '加载例句', { scene: currentScene, topic: currentTopic, offset: currentOffset });
-            setLoading(true);
+            loading.style.display = 'block';
             try {
-                const res = await fetch(`${API_BASE}/examples?scene=${encodeURIComponent(currentScene)}&topic=${encodeURIComponent(currentTopic)}&offset=${currentOffset}&limit=20`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const res = await fetch(`${API_BASE}/examples?scene=${encodeURIComponent(currentScene)}&topic=${encodeURIComponent(currentTopic)}&offset=${currentOffset}`);
                 const examples = await res.json();
-                log('info', '例句加载成功', { count: examples.length });
-                
-                setLoading(false);
-
-                if (examples.length < 20) {
-                    hasMore = false;
-                    loadMoreBtn.style.display = 'none';
-                } else {
-                    hasMore = true;
-                    loadMoreBtn.style.display = 'inline-block';
-                }
-
+                loading.style.display = 'none';
                 if (examples.length === 0 && currentOffset === 0) {
                     emptyState.style.display = 'block';
-                    wordList.style.display = 'none';
+                    loadMoreBtn.style.display = 'none';
                 } else {
                     emptyState.style.display = 'none';
-                    wordList.style.display = 'grid';
                     examples.forEach(example => {
                         const card = document.createElement('div');
                         card.className = 'word-card';
                         card.innerHTML = `
-                            <div class="word-header">
-                                <span class="word-text">例句</span>
-                            </div>
                             <div class="word-meaning">${example.example}</div>
                         `;
                         wordList.appendChild(card);
                     });
+                    loadMoreBtn.style.display = examples.length === 20 ? 'inline-block' : 'none';
                 }
+                log('info', '例句列表加载完成', { scene: currentScene, topic: currentTopic, count: examples.length });
             } catch (err) {
-                log('error', '加载例句失败', { error: err.message });
-                setLoading(false);
+                loading.style.display = 'none';
+                log('error', '例句列表加载失败', { error: err.message });
                 showError('加载例句失败');
             }
         }
@@ -455,6 +393,16 @@
             }
         });
 
+        document.getElementById('aiScene').addEventListener("change", async () => {
+            const aiSceneVal = document.getElementById('aiScene').value;
+            const aiTopicSelect = document.getElementById('aiTopic');
+            aiTopicSelect.innerHTML = '<option value="">请选择主题</option>';
+            aiTopicSelect.disabled = !aiSceneVal;
+            if (aiSceneVal) {
+                await loadModalTopics(aiSceneVal);
+            }
+        });
+
         topicSelect.addEventListener("change", async () => {
             currentTopic = topicSelect.value;
             log('info', '主题选择变化', { topic: currentTopic });
@@ -495,13 +443,40 @@
             }
         });
 
+        addAIExampleBtn.addEventListener("click", async () => {
+            log('info', '打开新增AI例句弹窗');
+            aiModalOverlay.style.display = 'flex';
+            await loadModalScenes();
+            const aiSceneSelect = document.getElementById('aiScene');
+            const aiTopicSelect = document.getElementById('aiTopic');
+            if (currentScene) {
+                aiSceneSelect.value = currentScene;
+                await loadModalTopics(currentScene);
+                if (currentTopic) {
+                    aiTopicSelect.value = currentTopic;
+                }
+            }
+        });
+
         cancelBtn.addEventListener("click", () => {
             log('info', '取消新增单词');
             modalOverlay.style.display = 'none';
         });
+
+        aiCancelBtn.addEventListener("click", () => {
+            log('info', '取消新增AI例句');
+            aiModalOverlay.style.display = 'none';
+        });
+
         modalOverlay.addEventListener("click", (e) => {
             if (e.target === modalOverlay) {
                 modalOverlay.style.display = 'none';
+            }
+        });
+
+        aiModalOverlay.addEventListener("click", (e) => {
+            if (e.target === aiModalOverlay) {
+                aiModalOverlay.style.display = 'none';
             }
         });
 
@@ -540,6 +515,45 @@
             } catch (err) {
                 log('error', '单词新增请求失败', { error: err.message });
                 showError('新增单词失败');
+            }
+        });
+
+        aiSubmitBtn.addEventListener("click", async () => {
+            const scene = document.getElementById('aiScene').value;
+            const topic = document.getElementById('aiTopic').value;
+
+            log('info', '提交新增AI例句', { scene, topic });
+
+            if (!scene || !topic) {
+                showError('场景、主题不能为空');
+                return;
+            }
+
+            try {
+                aiSubmitBtn.disabled = true;
+                aiSubmitBtn.textContent = "生成中...";
+                const res = await fetch(`${API_BASE}/examples/generate`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ scene, topic })
+                });
+                if (res.ok) {
+                    log('info', 'AI例句新增成功');
+                    aiModalOverlay.style.display = 'none';
+                    await loadScenes();
+                    if (scene === currentScene && topic === currentTopic) {
+                        await loadExamples(true);
+                    }
+                } else {
+                    log('error', 'AI例句新增失败', { status: res.status });
+                    showError('新增AI例句失败');
+                }
+            } catch (err) {
+                log('error', 'AI例句新增请求失败', { error: err.message });
+                showError('新增AI例句失败');
+            } finally {
+                aiSubmitBtn.disabled = false;
+                aiSubmitBtn.textContent = "生成";
             }
         });
 
