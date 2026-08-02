@@ -47,6 +47,10 @@
             <select id="topicSelect" disabled>
                 <option value="">请选择主题</option>
             </select>
+            <select id="typeSelect">
+                <option value="word">单词</option>
+                <option value="sentence">例句</option>
+            </select>
             <button id="resetBtn" class="btn-secondary">重置</button>
             <button id="addWordBtn">新增单词</button>
         </div>
@@ -113,6 +117,7 @@
 
         const sceneSelect = document.getElementById("sceneSelect");
         const topicSelect = document.getElementById("topicSelect");
+        const typeSelect = document.getElementById("typeSelect");
         const resetBtn = document.getElementById("resetBtn");
         const addWordBtn = document.getElementById("addWordBtn");
         const wordList = document.getElementById("wordList");
@@ -127,6 +132,7 @@
         let currentScene = "";
         let currentTopic = "";
         let currentOffset = 0;
+        let currentType = "word";
         let hasMore = false;
 
         function showError(message) {
@@ -257,6 +263,69 @@
             }
         }
 
+        async function loadExamples(reset = false) {
+            if (reset) {
+                currentOffset = 0;
+                wordList.innerHTML = "";
+                hasMore = false;
+            }
+            if (!currentScene || !currentTopic) return;
+
+            setLoading(true);
+            try {
+                const res = await fetch(`${API_BASE}/examples?scene=${encodeURIComponent(currentScene)}&topic=${encodeURIComponent(currentTopic)}&offset=${currentOffset}&limit=20`);
+                const examples = await res.json();
+                
+                setLoading(false);
+
+                if (examples.length < 20) {
+                    hasMore = false;
+                    loadMoreBtn.style.display = "none";
+                } else {
+                    hasMore = true;
+                    loadMoreBtn.style.display = "inline-block";
+                }
+
+                if (examples.length === 0 && currentOffset === 0) {
+                    emptyState.style.display = "block";
+                    wordList.style.display = "none";
+                } else {
+                    emptyState.style.display = "none";
+                    wordList.style.display = "grid";
+                    examples.forEach(example => {
+                        const card = document.createElement("div");
+                        card.className = "word-card";
+                        card.innerHTML = `
+                            <div class="word-header">
+                                <span class="word-text">例句</span>
+                            </div>
+                            <div class="word-meaning" style="white-space: pre-wrap;">${example.example}</div>
+                        `;
+                        wordList.appendChild(card);
+                    });
+                }
+            } catch (err) {
+                setLoading(false);
+                showError("加载例句失败");
+            }
+        }
+
+        async function loadContent(reset = false) {
+            if (currentType === "word") {
+                await loadWords(reset);
+            } else {
+                await loadExamples(reset);
+            }
+        }
+
+
+        typeSelect.addEventListener("change", async () => {
+            currentType = typeSelect.value;
+            if (currentTopic) {
+                await loadContent(true);
+            }
+        });
+
         sceneSelect.addEventListener("change", async () => {
             currentScene = sceneSelect.value;
             currentTopic = "";
@@ -285,7 +354,7 @@
         topicSelect.addEventListener("change", async () => {
             currentTopic = topicSelect.value;
             if (currentTopic) {
-                await loadWords(true);
+                await loadContent(true);
             }
         });
 
@@ -302,7 +371,7 @@
 
         loadMoreBtn.addEventListener("click", async () => {
             currentOffset += 20;
-            await loadWords(false);
+            await loadContent(false);
         });
 
         addWordBtn.addEventListener("click", async () => {
@@ -366,3 +435,5 @@
     </script>
 </body>
 </html>
+
+        

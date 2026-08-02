@@ -18,3 +18,15 @@ class SceneWordResponse(SceneWordBase):
 
     class Config:
         from_attributes = True
+
+class ExampleParagraphBase(BaseModel):
+    scene: str
+    topic: str
+    example: str
+
+class ExampleParagraphResponse(ExampleParagraphBase):
+    id: int
+    create_date: datetime
+
+    class Config:
+        from_attributes = True

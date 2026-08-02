@@ -54,3 +54,16 @@ def create_word(word: schemas.SceneWordCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(db_word)
     return db_word
+@app.get("/api/examples", response_model=List[schemas.ExampleParagraphResponse])
+def get_examples(
+    scene: str,
+    topic: str,
+    offset: int = 0,
+    limit: int = 20,
+    db: Session = Depends(get_db)):
+    examples = db.query(models.ExampleParagraph).filter(
+        models.ExampleParagraph.scene == scene,
+        models.ExampleParagraph.topic == topic
+    ).offset(offset).limit(limit).all()
+    return examples
+
