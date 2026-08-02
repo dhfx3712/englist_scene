@@ -252,6 +252,8 @@ async def generate_example(req: GenerateExampleRequest, db: Session = Depends(ge
         session_id = f"example-{random.randint(1000, 9999)}"
         response = await llm_client.invoke(session_id=session_id, user_query=user_query)
         await llm_client.clear_session(session_id)
+        # Log the generated example!
+        logger.info(f"Generated AI example:\n{response}")
         
         # Save to database
         db_example = models.ExampleParagraph(
