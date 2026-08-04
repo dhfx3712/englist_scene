@@ -24,6 +24,9 @@
         .word-card { background: #fafafa; border: 1px solid #ebeef5; border-radius: 6px; padding: 16px; }
         .word-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
         .word-text { font-size: 22px; font-weight: 600; color: #303133; }
+        .word-actions { margin-left: auto; display: flex; gap: 8px; }
+        .quick-add-btn { font-size: 12px; padding: 4px 8px; }
+        .empty-quick-add { margin-top: 16px; }
         .word-pos { color: #909399; font-size: 14px; }
         .word-meaning { color: #606266; margin-bottom: 8px; white-space: pre-wrap; }
         .word-collocation { color: #909399; font-size: 14px; }
@@ -64,6 +67,7 @@
             <button id="resetBtn" class="btn-secondary">重置</button>
             <button id="addWordBtn">新增单词</button>
             <button id="addAIExampleBtn" class="btn-warning">新增AI例句</button>
+            <button id="quickAddWordBtn" class="btn-success">快速新增单词</button>
         </div>
 
         <div id="loading" class="loading-state">加载中...</div>
@@ -443,6 +447,22 @@
             }
         });
 
+
+        const quickAddWordBtn = document.getElementById("quickAddWordBtn");
+        quickAddWordBtn.addEventListener("click", async () => {
+            log("info", "打开快速新增单词弹窗");
+            modalOverlay.style.display = "flex";
+            await loadModalScenes();
+            const newSceneSelect = document.getElementById("newScene");
+            const newTopicSelect = document.getElementById("newTopic");
+            if (currentScene) {
+                newSceneSelect.value = currentScene;
+                await loadModalTopics(currentScene);
+                if (currentTopic) {
+                    newTopicSelect.value = currentTopic;
+                }
+            }
+        });
         addAIExampleBtn.addEventListener("click", async () => {
             log('info', '打开新增AI例句弹窗');
             aiModalOverlay.style.display = 'flex';
