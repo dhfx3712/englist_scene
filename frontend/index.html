@@ -48,6 +48,13 @@
         .log-entry.error { background: #fef0f0; color: #f56c6c; }
         .log-entry.warn { background: #fdf6ec; color: #e6a23c; }
         .log-entry.info { background: #f0f9ff; color: #409eff; }
+        .example-content { color: #606266; margin-bottom: 8px; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; transition: all 0.3s ease; }
+        .example-content.expanded { -webkit-line-clamp: unset; overflow: visible; }
+        .example-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+        .expand-btn, .collapse-btn { font-size: 12px; padding: 4px 8px; background: #909399; color: white; border: none; border-radius: 4px; cursor: pointer; transition: 0.2s; }
+        .expand-btn:hover, .collapse-btn:hover { background: #a6a9ad; }
+        .collapse-btn { display: none; margin-top: 8px; width: fit-content; }
+        .example-footer { display: flex; justify-content: flex-start; }
         .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
     </style>
 </head>
@@ -340,11 +347,33 @@
                     emptyState.style.display = 'none';
                     examples.forEach(example => {
                         const card = document.createElement('div');
-                        card.className = 'word-card';
+                        card.className = 'word-card example-card';
+                        card.dataset.id = example.id;
                         card.innerHTML = `
-                            <div class="word-meaning">${example.example}</div>
+                            <div class="example-card-header">
+                                <div class="example-content" id="example-content-${example.id}">${example.example}</div>
+                                <button class="expand-btn" data-example-id="${example.id}">展开</button>
+                            </div>
+                            <div class="example-footer">
+                                <button class="collapse-btn" data-example-id="${example.id}">收起</button>
+                            </div>
                         `;
                         wordList.appendChild(card);
+
+                        // 添加展开事件
+                        const expandBtn = card.querySelector('.expand-btn');
+                        const collapseBtn = card.querySelector('.collapse-btn');
+                        const exampleContent = card.querySelector('.example-content');
+                        expandBtn.addEventListener('click', () => {
+                            exampleContent.classList.add('expanded');
+                            expandBtn.style.display = 'none';
+                            collapseBtn.style.display = 'inline-block';
+                        });
+                        collapseBtn.addEventListener('click', () => {
+                            exampleContent.classList.remove('expanded');
+                            collapseBtn.style.display = 'none';
+                            expandBtn.style.display = 'inline-block';
+                        });
                     });
                     loadMoreBtn.style.display = examples.length === 20 ? 'inline-block' : 'none';
                 }
