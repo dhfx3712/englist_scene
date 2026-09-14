@@ -1,8 +1,9 @@
 from .client import VolcCodingResponsesClient, llm_client
 from .config import (
-    VOLC_API_KEY,
-    VOLC_BASE_URL,
+    AMD_API_KEY,
+    AMD_BASE_URL,
     MODEL_NAME,
+    REASONING_EFFORT,
     TEMPERATURE,
     MAX_OUTPUT_TOKENS,
     TIMEOUT
@@ -11,8 +12,9 @@ from .config import (
 __all__ = [
     "VolcCodingResponsesClient",
     "llm_client",
-    "VOLC_API_KEY",
-    "VOLC_BASE_URL",
+    "AMD_API_KEY",
+    "AMD_BASE_URL",
+    "REASONING_EFFORT",
     "MODEL_NAME",
     "TEMPERATURE",
     "MAX_OUTPUT_TOKENS",

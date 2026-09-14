@@ -10,14 +10,15 @@ env_path = BASE_DIR / ".env"
 load_dotenv(env_path)
 
 # 火山 CodingPlan 配置（复用现有环境变量）
-VOLC_API_KEY = os.getenv('ARK_API_KEY', 'your-volc-api-key')
-VOLC_BASE_URL = os.getenv('VOLC_BASE_URL', 'https://ark.cn-beijing.volces.com/api/coding/v3')
-MODEL_NAME = os.getenv('MODEL_NAME', 'doubao-seed-2.0-lite')
+AMD_API_KEY = os.getenv('AMD_API_KEY', 'your-amd-api-key')
+AMD_BASE_URL = os.getenv('AMD_BASE_URL', 'https://developer.amd.com.cn/radeon/api/v1')
+MODEL_NAME = os.getenv('AMD_MODEL_NAME', 'Qwen3.8-Flash-Next')
+REASONING_EFFORT = os.getenv('REASONING_EFFORT', 'low')
 
 # LLM 配置
-TEMPERATURE = 0.1
-MAX_OUTPUT_TOKENS = 8192
-TIMEOUT = 120.0
+TEMPERATURE = 0.4
+MAX_OUTPUT_TOKENS = 4000
+TIMEOUT = 600.0    # 异步任务模式下允许后台最长10分钟生成
 
 # 加载 Agent 规则文件路径
 IDENTITY_MD_PATH = BASE_DIR / "agent_rules" / "IDENTITY.md"

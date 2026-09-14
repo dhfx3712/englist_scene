@@ -93,6 +93,13 @@ curl -X POST "http://localhost:8000/api/dialogue/create" \
   }'
 ```
 
+
+ nohup venv/bin/python -m
+  uvicorn backend.main:app --host 0.0.0.0 --port 8001
+
+
+
+
 ## 许可证
 
 MIT License

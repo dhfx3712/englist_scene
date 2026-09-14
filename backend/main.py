@@ -11,15 +11,15 @@ from pathlib import Path
 from pydantic import BaseModel
 from dotenv import load_dotenv
 import os
-from .database import get_db, engine
+from .database import get_db, engine, SessionLocal
 from . import models, schemas
 from .routers import dialogue
 from .config import logger
 
 # Load .env file FIRST THING!
 load_dotenv()
-logger.info(f"ARK_API_KEY loaded: {os.getenv('ARK_API_KEY')[:10] if os.getenv('ARK_API_KEY') else None}...")
-logger.info(f"VOLC_BASE_URL: {os.getenv('VOLC_BASE_URL')}")
+logger.info(f"AMD_API_KEY loaded: {os.getenv('AMD_API_KEY')[:10] if os.getenv('AMD_API_KEY') else None}...")
+logger.info(f"AMD_BASE_URL: {os.getenv('AMD_BASE_URL')}")
 
 # NOW import llm_client!
 from llm_volc_responses.client import llm_client
@@ -188,30 +188,26 @@ def get_examples(
 class GenerateExampleRequest(BaseModel):
     scene: str
     topic: str
+    user_require: str = ""
 
-@app.post("/api/examples/generate", response_model=schemas.ExampleParagraphResponse)
-async def generate_example(req: GenerateExampleRequest, db: Session = Depends(get_db)):
-    logger.info(f"Generating AI example for {req.scene} - {req.topic}")
-    try:
-        # Get words from database for this scene/topic
-        words = db.query(models.SceneWord).filter(
-            models.SceneWord.scene == req.scene,
-            models.SceneWord.topic == req.topic
-        ).limit(8).all()
-        word_list = [word.word for word in words]
-        
-        # Load relevant doc content
-        doc_content = load_relevant_doc_content(req.scene, req.topic)
-        
-        # Build prompt (same as test_random_scene.py)
-        user_query = f"""任务上下文：
-场景：{req.scene}
-主题：{req.topic}
+
+# 异步任务内存存储：{task_id: {"status": ..., "scene": ..., "topic": ..., "result": ..., "error": ...}}
+_example_tasks: dict = {}
+
+
+def _build_example_prompt(scene: str, topic: str, user_require: str) -> str:
+    """构建AI例句生成提示词（与旧同步版一致）"""
+    doc_content = load_relevant_doc_content(scene, topic)
+    word_list = _fetch_example_words(scene, topic)
+    user_query = f"""任务上下文：
+场景：{scene}
+主题：{topic}
 要求：自然流畅的应试对话
+用户附加要求：{user_require}
 词汇：{', '.join(word_list)}
 
 输出模板（严格遵循）：
-本次复习对话：随机抽取场景：{req.scene}
+本次复习对话：随机抽取场景：{scene}
 人物：A（贴合场景身份）、B（贴合场景身份）
 对话（8-12轮，每轮结构：
 [角色]：[英文原句]
@@ -247,30 +243,74 @@ async def generate_example(req: GenerateExampleRequest, db: Session = Depends(ge
 文档素材（仅参考）：
 {doc_content}
 """
-        
-        # Generate example using LLM
-        session_id = f"example-{random.randint(1000, 9999)}"
+    return user_query
+
+
+def _fetch_example_words(scene: str, topic: str) -> list:
+    """查询该场景/主题的前8个词（独立Session，供后台任务使用）"""
+    db = SessionLocal()
+    try:
+        words = db.query(models.SceneWord).filter(
+            models.SceneWord.scene == scene,
+            models.SceneWord.topic == topic
+        ).limit(8).all()
+        return [word.word for word in words]
+    finally:
+        db.close()
+
+
+async def _run_example_task(task_id: str, scene: str, topic: str, user_require: str):
+    """后台异步执行LLM生成并落库"""
+    try:
+        user_query = _build_example_prompt(scene, topic, user_require)
+        session_id = f"example-{task_id}"
         response = await llm_client.invoke(session_id=session_id, user_query=user_query)
         await llm_client.clear_session(session_id)
-        # Log the generated example!
-        logger.info(f"Generated AI example:\n{response}")
-        
-        # Save to database
-        db_example = models.ExampleParagraph(
-            scene=req.scene,
-            topic=req.topic,
-            example=response
-        )
-        db.add(db_example)
-        db.commit()
-        db.refresh(db_example)
-        
-        logger.info(f"AI example generated successfully: ID={db_example.id}")
-        return db_example
+
+        # 落库
+        db = SessionLocal()
+        try:
+            db_example = models.ExampleParagraph(
+                scene=scene,
+                topic=topic,
+                example=response
+            )
+            db.add(db_example)
+            db.commit()
+            db.refresh(db_example)
+            _example_tasks[task_id] = {"status": "done", "scene": scene, "topic": topic, "result": {"id": db_example.id, "example": response}, "error": None}
+        finally:
+            db.close()
+        logger.info(f"AI example task {task_id} completed: ID={_example_tasks[task_id]['result']['id']}")
     except Exception as e:
-        logger.error(f"Error generating AI example: {str(e)}")
-        db.rollback()
-        raise HTTPException(status_code=500, detail="Failed to generate AI example")
+        logger.error(f"AI example task {task_id} failed: {str(e)}")
+        _example_tasks[task_id] = {"status": "failed", "scene": scene, "topic": topic, "result": None, "error": str(e)}
+
+
+@app.post("/api/examples/generate", response_model=schemas.ExampleTaskResponse)
+async def generate_example(req: GenerateExampleRequest):
+    """提交AI例句生成任务，立即返回task_id（异步后台生成）"""
+    task_id = f"{int(time.time()*1000)}-{random.randint(1000, 9999)}"
+    _example_tasks[task_id] = {"status": "pending", "scene": req.scene, "topic": req.topic, "result": None, "error": None}
+    asyncio.create_task(_run_example_task(task_id, req.scene, req.topic, req.user_require))
+    logger.info(f"AI example task submitted: {task_id} ({req.scene} - {req.topic})")
+    return {"task_id": task_id, "status": "pending"}
+
+
+@app.get("/api/examples/tasks/{task_id}", response_model=schemas.ExampleTaskResponse)
+def get_example_task(task_id: str):
+    """轮询AI例句生成任务状态"""
+    task = _example_tasks.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {
+        "task_id": task_id,
+        "status": task["status"],
+        "scene": task["scene"],
+        "topic": task["topic"],
+        "result": task["result"],
+        "error": task["error"],
+    }
 
 @app.on_event("startup")
 async def startup_event():

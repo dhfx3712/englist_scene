@@ -11,7 +11,7 @@ from llm_volc_responses.client import llm_client
 
 async def test():
     print("Testing llm_client...")
-    print(f"ARK_API_KEY: {os.getenv('ARK_API_KEY')[:10]}...")
+    print(f"ARK_API_KEY: {os.getenv('AMD_API_KEY')[:10]}...")
     try:
         response = await llm_client.invoke(
             session_id="test-session-123",

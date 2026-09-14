@@ -2,9 +2,9 @@ import os
 from pathlib import Path
 from llm_volc_responses.client import llm_client
 
-print(f"ARK_API_KEY: {os.getenv('ARK_API_KEY')}")
-print(f"VOLC_BASE_URL: {os.getenv('VOLC_BASE_URL')}")
-print(f"MODEL_NAME: {os.getenv('MODEL_NAME')}")
+print(f"ARK_API_KEY: {os.getenv('AMD_API_KEY')}")
+print(f"VOLC_BASE_URL: {os.getenv('AMD_BASE_URL')}")
+print(f"MODEL_NAME: {os.getenv('AMD_MODEL_NAME')}")
 
 async def test():
     try:

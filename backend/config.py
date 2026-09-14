@@ -7,17 +7,24 @@ from pathlib import Path
 BASE_DIR = Path(__file__).parent.parent
 
 # 火山 CodingPlan 配置
-VOLC_API_KEY = os.getenv('ARK_API_KEY', 'your-volc-api-key')
-VOLC_BASE_URL = os.getenv('VOLC_BASE_URL', 'https://ark.cn-beijing.volces.com/api/coding/v3')
-MODEL_NAME = os.getenv('MODEL_NAME', 'doubao-seed-2.0-lite')
+#VOLC_API_KEY = os.getenv('ARK_API_KEY', 'your-volc-api-key')
+#VOLC_BASE_URL = os.getenv('VOLC_BASE_URL', 'https://ark.cn-beijing.volces.com/api/coding/v3')
+#MODEL_NAME = os.getenv('MODEL_NAME', 'doubao-seed-2.0-lite')
+
+
+
+AMD_API_KEY = os.getenv('AMD_API_KEY', 'your-amd-api-key')
+AMD_BASE_URL = os.getenv('AMD_BASE_URL', 'https://developer.amd.com.cn/radeon/api/v1')
+MODEL_NAME = os.getenv('AMD_MODEL_NAME', 'Qwen3.8-Flash-Next')
+REASONING_EFFORT = os.getenv('REASONING_EFFORT', 'low')
 
 # 规则文件目录
 RULES_DIR = BASE_DIR / 'agent_rules'
 
 # LLM 配置
-TEMPERATURE = 0.72
-MAX_TOKENS = 1500
-TIMEOUT = 30
+TEMPERATURE = 0.4
+MAX_TOKENS = 4000
+TIMEOUT = 600.0
 
 # 配置日志
 def setup_logger(name="app"):

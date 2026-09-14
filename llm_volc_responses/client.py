@@ -6,9 +6,10 @@ import aiohttp
 from dataclasses import dataclass, field
 
 from .config import (
-    VOLC_API_KEY,
-    VOLC_BASE_URL,
+    AMD_API_KEY,
+    AMD_BASE_URL,
     MODEL_NAME,
+    REASONING_EFFORT,
     TEMPERATURE,
     MAX_OUTPUT_TOKENS,
     TIMEOUT,
@@ -27,10 +28,11 @@ class SessionContext:
 
 class VolcCodingResponsesClient:
     def __init__(self):
-        self.api_key = VOLC_API_KEY
-        self.base_url = VOLC_BASE_URL.rstrip("/")
+        self.api_key = AMD_API_KEY
+        self.base_url = AMD_BASE_URL.rstrip("/")
         self.model = MODEL_NAME
         self.temperature = TEMPERATURE
+        self.reasoning_effort = REASONING_EFFORT
         self.max_output_tokens = MAX_OUTPUT_TOKENS
         self.timeout = aiohttp.ClientTimeout(total=TIMEOUT)
 
@@ -94,6 +96,7 @@ class VolcCodingResponsesClient:
         payload = {
             "model": self.model,
             "messages": messages,
+            "reasoning_effort": self.reasoning_effort,
             "temperature": self.temperature,
             "max_tokens": self.max_output_tokens
         }

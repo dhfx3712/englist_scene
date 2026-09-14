@@ -138,6 +138,10 @@
                     <option value="">请选择主题</option>
                 </select>
             </div>
+            <div class="form-group">
+                <label>用户附加要求（可选）</label>
+                <input type="text" id="aiUserRequire" placeholder="例如：生成关于赶论文的对话">
+            </div>
             <div class="modal-footer">
                 <button id="aiCancelBtn" class="btn-secondary">取消</button>
                 <button id="aiSubmitBtn" class="btn-success">生成</button>
@@ -570,8 +574,9 @@
         aiSubmitBtn.addEventListener("click", async () => {
             const scene = document.getElementById('aiScene').value;
             const topic = document.getElementById('aiTopic').value;
+            const userRequire = (document.getElementById('aiUserRequire')?.value || '').trim();
 
-            log('info', '提交新增AI例句', { scene, topic });
+            log('info', '提交新增AI例句(异步任务)', { scene, topic });
 
             if (!scene || !topic) {
                 showError('场景、主题不能为空');
@@ -580,26 +585,63 @@
 
             try {
                 aiSubmitBtn.disabled = true;
-                aiSubmitBtn.textContent = "生成中...";
+                aiSubmitBtn.textContent = "提交中...";
+                // 1) 提交任务，立即返回 task_id
                 const res = await fetch(`${API_BASE}/examples/generate`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ scene, topic })
+                    body: JSON.stringify({ scene, topic, user_require: userRequire })
                 });
-                if (res.ok) {
-                    log('info', 'AI例句新增成功');
-                    aiModalOverlay.style.display = 'none';
-                    await loadScenes();
-                    if (scene === currentScene && topic === currentTopic) {
-                        await loadExamples(true);
-                    }
-                } else {
-                    log('error', 'AI例句新增失败', { status: res.status });
-                    showError('新增AI例句失败');
+                const data = await res.json();
+                if (!res.ok || !data.task_id) {
+                    log('error', 'AI例句任务提交失败', { status: res.status, data });
+                    showError('任务提交失败');
+                    return;
                 }
+                log('info', 'AI例句任务已提交', { task_id: data.task_id });
+
+                // 2) 关闭弹窗，提示轮询
+                aiModalOverlay.style.display = 'none';
+                loading.style.display = 'block';
+                const emptyStateEl = document.getElementById('emptyState');
+                if (emptyStateEl) emptyStateEl.style.display = 'none';
+                showError(`AI生成中（任务 ${data.task_id.slice(-8)}），完成后自动刷新…`);
+
+                // 3) 轮询任务状态（每 5 秒一次，最多 20 分钟）
+                const taskId = data.task_id;
+                const maxAttempts = 240;
+                let attempt = 0;
+                while (attempt < maxAttempts) {
+                    await new Promise(r => setTimeout(r, 5000));
+                    attempt++;
+                    const pollRes = await fetch(`${API_BASE}/examples/tasks/${taskId}`);
+                    if (!pollRes.ok) {
+                        log('error', 'AI例句任务查询失败', { status: pollRes.status });
+                        continue;
+                    }
+                    const pollData = await pollRes.json();
+                    if (pollData.status === 'done') {
+                        log('info', 'AI例句生成完成', { task_id: taskId, id: pollData.result?.id });
+                        loading.style.display = 'none';
+                        await loadScenes();
+                        if (scene === currentScene && topic === currentTopic) {
+                            await loadExamples(true);
+                        }
+                        return;
+                    } else if (pollData.status === 'failed') {
+                        log('error', 'AI例句生成失败', { task_id: taskId, error: pollData.error });
+                        loading.style.display = 'none';
+                        showError(`AI生成失败：${pollData.error || '未知错误'}`);
+                        return;
+                    }
+                    // pending: 继续轮询
+                }
+                loading.style.display = 'none';
+                showError('AI生成超时（20分钟），请稍后重试');
             } catch (err) {
-                log('error', 'AI例句新增请求失败', { error: err.message });
-                showError('新增AI例句失败');
+                log('error', 'AI例句请求异常', { error: err.message });
+                loading.style.display = 'none';
+                showError('AI例句请求失败');
             } finally {
                 aiSubmitBtn.disabled = false;
                 aiSubmitBtn.textContent = "生成";

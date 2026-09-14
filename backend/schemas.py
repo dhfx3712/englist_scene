@@ -30,3 +30,12 @@ class ExampleParagraphResponse(ExampleParagraphBase):
 
     class Config:
         from_attributes = True
+
+class ExampleTaskResponse(BaseModel):
+    """AI例句异步任务响应/查询结果"""
+    task_id: str
+    status: str  # pending / done / failed
+    scene: str | None = None
+    topic: str | None = None
+    result: dict | None = None
+    error: str | None = None
