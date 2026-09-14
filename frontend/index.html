@@ -54,6 +54,8 @@
         .expand-btn, .collapse-btn { font-size: 12px; padding: 4px 8px; background: #909399; color: white; border: none; border-radius: 4px; cursor: pointer; transition: 0.2s; }
         .expand-btn:hover, .collapse-btn:hover { background: #a6a9ad; }
         .collapse-btn { display: none; margin-top: 8px; width: fit-content; }
+        .copy-btn { margin-left: auto; font-size: 12px; padding: 4px 8px; background: #409eff; color: white; border: none; border-radius: 4px; cursor: pointer; transition: 0.2s; }
+        .copy-btn:hover { background: #66b1ff; }
         .example-footer { display: flex; justify-content: flex-start; }
         .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
     </style>
@@ -360,6 +362,7 @@
                             </div>
                             <div class="example-footer">
                                 <button class="collapse-btn" data-example-id="${example.id}">收起</button>
+                                <button class="copy-btn" data-example-id="${example.id}">复制</button>
                             </div>
                         `;
                         wordList.appendChild(card);
@@ -377,6 +380,32 @@
                             exampleContent.classList.remove('expanded');
                             collapseBtn.style.display = 'none';
                             expandBtn.style.display = 'inline-block';
+                        });
+
+                        const copyBtn = card.querySelector('.copy-btn');
+                        copyBtn.addEventListener('click', async () => {
+                            const text = exampleContent.textContent;
+                            let copied = false;
+                            if (navigator.clipboard && window.isSecureContext) {
+                                try {
+                                    await navigator.clipboard.writeText(text);
+                                    copied = true;
+                                } catch (e) {}
+                            }
+                            if (!copied) {
+                                const textarea = document.createElement('textarea');
+                                textarea.value = text;
+                                textarea.style.position = 'fixed';
+                                textarea.style.opacity = '0';
+                                document.body.appendChild(textarea);
+                                textarea.select();
+                                copied = document.execCommand('copy');
+                                textarea.remove();
+                            }
+                            if (copied) {
+                                copyBtn.textContent = '已复制';
+                                setTimeout(() => { copyBtn.textContent = '复制'; }, 1000);
+                            }
                         });
                     });
                     loadMoreBtn.style.display = examples.length === 20 ? 'inline-block' : 'none';
