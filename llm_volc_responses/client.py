@@ -105,9 +105,31 @@ class VolcCodingResponsesClient:
                 resp_json = await resp.json()
 
         # 解析标准 ChatCompletions 返回格式
-        output_text = ""
-        if "choices" in resp_json and len(resp_json["choices"]) > 0:
-            output_text = resp_json["choices"][0]["message"]["content"]
+        # 防御 1：HTTP 200 但 body 含 error（部分网关/推理模型以 200 返回错误体）
+        if "error" in resp_json:
+            raise RuntimeError(f"LLM 返回业务错误: {resp_json['error']}")
+
+        # 防御 2：choices 缺失/为空时直接抛错，不再静默返回 ""（洞 1）
+        if "choices" not in resp_json or len(resp_json["choices"]) == 0:
+            raise RuntimeError(
+                f"LLM 响应缺少有效 choices: {json.dumps(resp_json, ensure_ascii=False)[:500]}"
+            )
+
+        choice = resp_json["choices"][0]
+        finish_reason = choice.get("finish_reason")
+        message = choice.get("message", {})
+        output_text = message.get("content") or ""
+
+        # 防御 3：reasoning 模型触顶 max_tokens 被截断时，
+        # finish_reason="length" 且 content=""（内容在 reasoning_content 中）。
+        # 不再静默返回 ""，改为抛错让调用方(任务)失败可见（洞 2 + 根因）
+        if not output_text:
+            if finish_reason == "length":
+                raise RuntimeError(
+                    "模型输出被 token 上限截断(finish_reason=length)，content 为空；"
+                    "请增大 MAX_OUTPUT_TOKENS 或缩减 prompt(system 规则+素材过大)"
+                )
+            raise RuntimeError(f"模型返回空 content(finish_reason={finish_reason})")
 
         # 更新会话状态
         session.history.append({"role": "user", "content": user_query})
