@@ -100,6 +100,27 @@ curl -X POST "http://localhost:8000/api/dialogue/create" \
 
 
 
+
+• 这个服务是 systemd 托管的（单元名 codex-english.service，端口 8001，WorkingDirectory=/home/ubuntu/codex_english）。
+
+  ## 重启命令
+
+  sudo systemctl restart codex-english
+
+  ## 确认重启成功
+
+  systemctl status codex-english --no-pager
+
+  看最近日志（确认启动无报错、Application started successfully）：
+
+  journalctl -u codex-english -n 50 --no-pager
+
+  实时跟日志（重启后再触发一次 AI 生成，验证是否还出空内容）：
+
+  journalctl -u codex-english -f
+
+
+
 ## 许可证
 
 MIT License

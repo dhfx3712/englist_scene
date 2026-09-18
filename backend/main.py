@@ -153,6 +153,11 @@ def get_words(
 @app.post("/api/words", response_model=schemas.SceneWordResponse)
 def create_word(word: schemas.SceneWordCreate, db: Session = Depends(get_db)):
     logger.info(f"Creating new word: {word.word} in {word.scene} - {word.topic}")
+    exists = db.query(models.SceneWord).filter_by(
+        scene=word.scene, topic=word.topic, word=word.word).first()
+    if exists:
+        logger.info(f"Duplicate word rejected: {word.word} in {word.scene} - {word.topic}")
+        raise HTTPException(status_code=409, detail="该单词已存在")
     try:
         db_word = models.SceneWord(**word.model_dump())
         db.add(db_word)
@@ -161,6 +166,8 @@ def create_word(word: schemas.SceneWordCreate, db: Session = Depends(get_db)):
         logger.info(f"Word created successfully: ID={db_word.id}")
         return db_word
     except Exception as e:
+        if isinstance(e, HTTPException) and e.status_code == 409:
+            raise
         logger.error(f"Error creating word {word.word}: {str(e)}")
         db.rollback()
         raise HTTPException(status_code=500, detail="Failed to create word")

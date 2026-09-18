@@ -583,6 +583,11 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ scene, topic, word, pos, explain, collocation })
                 });
+                if (res.status === 409) {
+                    log('warn', '单词已存在，跳过新增');
+                    showError('该单词已存在');
+                    return;
+                }
                 if (res.ok) {
                     log('info', '单词新增成功');
                     modalOverlay.style.display = 'none';

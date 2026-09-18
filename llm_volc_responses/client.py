@@ -14,7 +14,6 @@ from .config import (
     MAX_OUTPUT_TOKENS,
     TIMEOUT,
     IDENTITY_MD_PATH,
-    AGENTS_MD_PATH
 )
 
 
@@ -42,16 +41,11 @@ class VolcCodingResponsesClient:
         self.sessions: Dict[str, SessionContext] = {}
 
     def _load_all_rules(self) -> str:
-        """一次性读取 IDENTITY.md + AGENTS.md"""
+        """一次性读取 IDENTITY.md（AGENTS.md 规则已并入 \_build_example_prompt，此处不再加载）"""
+
         identity = Path(IDENTITY_MD_PATH).read_text(encoding="utf-8")
-        agent_rule = Path(AGENTS_MD_PATH).read_text(encoding="utf-8")
-        full_text = (
-            "# ====== IDENTITY.md ======\n"
-            f"{identity}\n\n"
-            "# ====== AGENTS.md ======\n"
-            f"{agent_rule}\n\n"
-        )
-        return full_text
+        return f"# ====== IDENTITY.md ======\n{identity}\n\n"
+
 
     def get_or_create_session(self, session_id: str) -> SessionContext:
         if session_id not in self.sessions:

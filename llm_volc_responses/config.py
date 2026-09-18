@@ -22,4 +22,3 @@ TIMEOUT = 600.0    # 异步任务模式下允许后台最长10分钟生成
 
 # 加载 Agent 规则文件路径
 IDENTITY_MD_PATH = BASE_DIR / "agent_rules" / "IDENTITY.md"
-AGENTS_MD_PATH = BASE_DIR / "agent_rules" / "AGENTS.md"
